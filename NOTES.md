@@ -517,6 +517,7 @@ Implemented:
 
 Compared the 10 largest corpus PDFs:
 
+<!-- parsers:start -->
 | PDF | PyMuPDF | pypdf | Manual verdict |
 |---|---|---|---|
 | `1756544763-ddfff673.pdf` | no text layer | no text layer | Inconclusive - OCR required |
