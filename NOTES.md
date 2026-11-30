@@ -996,3 +996,23 @@ The extraction assigned a scheme value to the 2010 Regulations document. I check
 ### One thing that went wrong today, and how I fixed it
 
 During the kill test, some ingestion jobs were interrupted when the worker was stopped while processing documents. I restarted the worker and verified that the queued jobs were picked up again. I also checked the database to ensure that no duplicate document records were created.
+
+## Answer key
+
+### Q1. Who is entitled to free legal services under Section 12?
+
+Under Section 12 of the Legal Services Authorities Act, 1987, eligible categories include members of Scheduled Castes or Scheduled Tribes, victims of trafficking, women, children, persons with disabilities, victims of specified disasters or atrocities, industrial workmen, and persons in custody. People meeting the applicable income criteria may also qualify. The current Tamil Nadu income limit must be checked from the latest State notification rather than assumed. Under Section 13, the Legal Services Authority must also be satisfied that the person has a prima facie case.
+
+**Source:** Legal Services Authorities Act, 1987, Section 12, PDF p. 9; Section 13.
+
+### Q2. What is a Lok Adalat and what cases can it settle?
+
+A Lok Adalat is an alternative dispute-resolution forum organised by Legal Services Authorities and Committees to help parties settle disputes amicably. It can consider pending court cases and suitable pre-litigation matters. It cannot deal with offences that are not compoundable under law. A settlement-based award is treated as a decree of a civil court and is final and binding on the parties.
+
+**Source:** Legal Services Authorities Act, 1987, Sections 19?21, PDF pp. 11?12.
+
+### Q3. What NALSA schemes exist for unorganised workers?
+
+The NALSA (Legal Services to the Workers in the Unorganized Sector) Scheme, 2015 aims to improve access to legal services for unorganised workers. It focuses on legal awareness, informing workers about their rights, helping them register with relevant authorities, providing counselling, and assisting them in accessing government schemes and benefits for which they are eligible.
+
+**Source:** NALSA (Legal Services to the Workers in the Unorganized Sector) Scheme, 2015, PDF pp. 1?11; objectives on PDF p. 5.
