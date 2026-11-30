@@ -9,6 +9,8 @@ from nyayasetu.db.models import Chunk, Document, Page
 from nyayasetu.db.session import make_engine, make_sessionmaker
 from nyayasetu.ingest.chunk import chunk_pages
 
+pytestmark = pytest.mark.integration
+
 TEXT = "# Fees\n\n" + "\n\n".join(f"Rule {i}. " + "the fee is fixed " * 40 for i in range(5))
 
 
