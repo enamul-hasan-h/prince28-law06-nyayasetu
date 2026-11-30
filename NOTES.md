@@ -1016,3 +1016,62 @@ A Lok Adalat is an alternative dispute-resolution forum organised by Legal Servi
 The NALSA (Legal Services to the Workers in the Unorganized Sector) Scheme, 2015 aims to improve access to legal services for unorganised workers. It focuses on legal awareness, informing workers about their rights, helping them register with relevant authorities, providing counselling, and assisting them in accessing government schemes and benefits for which they are eligible.
 
 **Source:** NALSA (Legal Services to the Workers in the Unorganized Sector) Scheme, 2015, PDF pp. 1?11; objectives on PDF p. 5.
+
+## D11 · Chunking: two strategies
+
+<!-- chunks:start -->
+| | structure |
+|---|---|
+| Documents | 27 |
+| Chunks | 2,362 |
+| Parents (bigger context) | 366 |
+| Tokens in all chunks | 509,990 |
+| Smallest | 1 |
+| 10% are below | 32 |
+| Median | 186 |
+| 90% are below | 401 |
+| Largest | 1,189 |
+| Tiny (under 20 tokens) | 174 |
+| Over the limit | 242 |
+| Exact duplicates | 37 |
+| Document with most chunks | LEGAL AID FOR ALL (21%) |
+| of kind `list` | 42 |
+| of kind `table` | 291 |
+| of kind `text` | 2,029 |
+
+Chunk limit: 400 tokens. Histogram (tokens: chunks):
+
+```
+structure
+       0-49 ##################             329
+      50-99 ###################            361
+    100-199 ############################## 560
+    200-299 #####################          391
+    300-399 #########################      474
+    400-599 ###########                    199
+    600-999 ##                             42
+      1000+                                6
+```
+<!-- chunks:end -->
+
+### D11 · My decision
+
+Spot checks (5 per strategy, seed 11). Could each chunk answer a question on its own?
+
+| # | Strategy | Document, page | Tokens | Makes sense alone? | Problem |
+|---|---|---|---:|---|---|
+| 1 | structure | Annual Accounts of National Legal Aid Fund 2023-24, p. 26 | 813 | Partly | Wide financial table; extracted column headings are degraded |
+| 2 | structure | Annual Accounts of National Legal Aid Fund 2023-24, p. 27 | 682 | Partly | Wide financial table; extracted column headings are degraded |
+| 3 | structure | ADR and Mediation, p. 79 | 671 | Partly | Wide table with repeated headings |
+| 4 | structure | NALSA Revised SOP for UTRCs, p. 1 | 284 | Mostly | Cover and index content are combined |
+| 5 | structure | NALSA Revised SOP for UTRCs, p. 10 | 162 | Yes | Clear, self-contained section with its heading path |
+| 6 | fixed | LEGAL AID FOR ALL, p. 87 | 398 | No | Starts mid-sentence and cuts off |
+| 7 | fixed | LEGAL AID FOR ALL, p. 87 | 398 | No | Starts with continuation text and cuts off |
+| 8 | fixed | LEGAL AID FOR ALL, p. 106 | 398 | No | Starts mid-thought and cuts off |
+| 9 | fixed | ANNUAL REPORT, p. 48 | 399 | Mostly | Coherent explanation, but ends mid-sentence |
+| 10 | fixed | NALSA, p. 12 | 399 | Partly | Includes several subsections but starts and ends mid-context |
+
+- The chunk holding the answer to question 1 ("Who is entitled to free legal services under Section 12?"): structure chunk not identified in the random spot sample; fixed chunk not identified. The answer-key page was not found in the sampled output, so I have not guessed the chunk IDs.
+- I chose the **structure** strategy because its 162-token SOP chunk is self-contained, while the fixed samples repeatedly split sentences and sections. Structure produced 2,362 chunks, with a median of 186 tokens; 242 exceeded the 400-token limit, mainly because complete tables were retained.
+- Chunk size: **400 tokens**, because it is a practical target while allowing meaningful sections to remain together.
+- One thing that went wrong today, and how I fixed it: Windows console encoding caused a Unicode error when printing the rupee symbol. Setting `$env:PYTHONIOENCODING="utf-8"` fixed the output.
