@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from nyayasetu.config import Settings
 from nyayasetu.db.ingest_jobs import IngestRepository
-from nyayasetu.db.models import Document, IngestItem, IngestJob, ParseFailure
+from nyayasetu.db.models import Chunk, Document, IngestItem, IngestJob, ParseFailure
 from nyayasetu.db.session import make_engine, make_sessionmaker
 from nyayasetu.llm.gateway import FakeLLM, LLMError, LLMGateway
 from nyayasetu.workers.ingest import Pace, ingest_document
@@ -153,3 +153,21 @@ async def test_a_document_that_keeps_killing_the_worker_is_given_up(world):
 
 
 pytestmark = pytest.mark.integration
+
+
+async def test_the_job_cuts_chunks_even_when_extraction_fails_and_updates_them_later(world):
+    ctx, llm = world["ctx"], world["llm"]
+    _, (first,) = await world["queue"](world["record"]("fees.md"))
+    llm.script = ["not json"] * 3
+    assert await ingest_document(ctx, first) == "failed"
+    assert (await world["item"](first)).error.startswith("extract: ")
+    chunks = await world["count"](Chunk)
+    assert chunks >= 1
+
+    _, (again,) = await world["queue"](world["record"]("fees.md"))
+    llm.script = [GOOD]
+    assert await ingest_document(ctx, again) == "done"
+    async with ctx["sessionmaker"]() as session:
+        chunk = await session.scalar(select(Chunk))
+    assert chunk.metadata_["kind"] == "circular" and chunk.page_no == 1
+    assert await world["count"](Chunk) == chunks

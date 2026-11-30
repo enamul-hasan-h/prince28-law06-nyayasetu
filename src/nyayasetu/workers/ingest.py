@@ -17,7 +17,9 @@ from arq import Retry
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from nyayasetu.db.chunks import ChunkRepository
 from nyayasetu.db.models import Document, IngestItem
+from nyayasetu.ingest.chunk import chunk_pages
 from nyayasetu.ingest.fetch import RETRYABLE, HostGate, Robots, Source, fetch_one
 from nyayasetu.ingest.parse import ParseError, parse_file
 from nyayasetu.ingest.store import store_failure, store_parsed
@@ -139,6 +141,8 @@ async def process(ctx: dict, session: AsyncSession, item: IngestItem) -> tuple[s
     pages = int(document.metadata_.get("pages", 0))
     task = ctx.get("extract")
     note = document.metadata_.get("extract") or {}
+    problem = ""
+    chunks = ChunkRepository(session)
     if task and (note.get("prompt") != task["version"] or "error" in note):
         await ctx["pace"].wait()
         text = await document_text(session, document, task["chars"])
@@ -147,8 +151,24 @@ async def process(ctx: dict, session: AsyncSession, item: IngestItem) -> tuple[s
         )
         await save(session, document, result, task["version"])
         if result.record is None:
-            raise Permanent(f"extract: {result.errors[-1][:200]}")
+            problem = f"extract: {result.errors[-1][:200]}"
+        else:
+            await chunks.refresh_metadata(document)
         status = "done"
+
+    settings = ctx["settings"]
+    if not await chunks.exists(document.id, settings.chunk_strategy):
+        pieces = chunk_pages(
+            await chunks.pages(document.id),
+            settings.chunk_strategy,
+            settings.chunk_tokens,
+            settings.chunk_overlap,
+        )
+        await chunks.replace(document, settings.chunk_strategy, pieces)
+        status = "done"
+
+    if problem:
+        raise Permanent(problem)
     return status, pages
 
 
