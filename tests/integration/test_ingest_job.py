@@ -9,8 +9,16 @@ from sqlalchemy import func, select
 
 from nyayasetu.config import Settings
 from nyayasetu.db.ingest_jobs import IngestRepository
-from nyayasetu.db.models import Chunk, Document, IngestItem, IngestJob, ParseFailure
+from nyayasetu.db.models import (
+    Chunk,
+    Document,
+    EmbeddingCache,
+    IngestItem,
+    IngestJob,
+    ParseFailure,
+)
 from nyayasetu.db.session import make_engine, make_sessionmaker
+from nyayasetu.ingest.embed import EmbeddingError, FakeEmbedder
 from nyayasetu.llm.gateway import FakeLLM, LLMError, LLMGateway
 from nyayasetu.workers.ingest import Pace, ingest_document
 
@@ -33,9 +41,10 @@ async def world(database_url, tmp_path):
     engine = make_engine(settings)
     sessionmaker = make_sessionmaker(engine)
     async with sessionmaker() as session:
-        for table in (Document, ParseFailure, IngestJob):
+        for table in (Document, ParseFailure, IngestJob, EmbeddingCache):
             await session.execute(table.__table__.delete())
         await session.commit()
+
     (tmp_path / "fees.md").write_text("# Fee rules\n\nFees change in 2024.", encoding="utf-8")
     (tmp_path / "broken.pdf").write_bytes(b"this is not a pdf")
 
@@ -58,7 +67,12 @@ async def world(database_url, tmp_path):
         "http": None,
         "pace": Pace(6000, sleep=no_sleep),
         "gateway": LLMGateway([llm], sleep=no_sleep),
-        "extract": {"schema": Notice, "prompt": "Fill.", "version": "extract_v1", "chars": 2000},
+        "extract": {
+            "schema": Notice,
+            "prompt": "Fill.",
+            "version": "extract_v1",
+            "chars": 2000,
+        },
     }
 
     async def queue(*records: dict) -> tuple[str, list[int]]:
@@ -73,7 +87,14 @@ async def world(database_url, tmp_path):
         async with sessionmaker() as session:
             return await session.scalar(select(func.count()).select_from(table))
 
-    yield {"ctx": ctx, "llm": llm, "record": record, "queue": queue, "item": item, "count": count}
+    yield {
+        "ctx": ctx,
+        "llm": llm,
+        "record": record,
+        "queue": queue,
+        "item": item,
+        "count": count,
+    }
     await engine.dispose()
 
 
@@ -93,8 +114,10 @@ async def test_a_document_is_ingested_once_however_often_its_job_runs(world):
     async with ctx["sessionmaker"]() as session:
         document = await session.scalar(select(Document))
         progress = await IngestRepository(session).progress(job_id)
-    assert document.metadata_["kind"] == "circular" and document.title == "Fee rules"
-    assert progress["status"] == "finished" and progress["counts"]["done"] == 1
+    assert document.metadata_["kind"] == "circular"
+    assert document.title == "Fee rules"
+    assert progress["status"] == "finished"
+    assert progress["counts"]["done"] == 1
     assert progress["pages"] == 1 and progress["dead_letter"] == []
 
 
@@ -106,11 +129,14 @@ async def test_a_poison_message_goes_to_the_dead_letter_list_without_retries(wor
     assert await ingest_document(ctx, missing) == "failed"
     assert (await world["item"](broken)).error.startswith("parse: ")
     assert "by hand" in (await world["item"](missing)).error
-    assert await world["count"](ParseFailure) == 1 and await world["count"](Document) == 0
+    assert await world["count"](ParseFailure) == 1
+    assert await world["count"](Document) == 0
+
     async with ctx["sessionmaker"]() as session:
         repo = IngestRepository(session)
         progress = await repo.progress(job_id)
-        assert progress["status"] == "finished" and progress["counts"]["failed"] == 2
+        assert progress["status"] == "finished"
+        assert progress["counts"]["failed"] == 2
         assert {entry["attempts"] for entry in progress["dead_letter"]} == {1}
         assert len(await repo.known_ids()) == 1
         assert len(await repo.failed_records()) == 2
@@ -123,8 +149,10 @@ async def test_a_temporary_failure_is_retried_and_only_then_given_up(world):
     with pytest.raises(Retry):
         await ingest_document(ctx, item_id)
     waiting = await world["item"](item_id)
-    assert (waiting.status, waiting.attempts) == ("queued", 1) and "429" in waiting.error
+    assert (waiting.status, waiting.attempts) == ("queued", 1)
+    assert "429" in waiting.error
     assert await world["count"](Document) == 1
+
     async with ctx["sessionmaker"]() as session:
         assert await IngestRepository(session).open_item_ids() == [item_id]
 
@@ -152,9 +180,6 @@ async def test_a_document_that_keeps_killing_the_worker_is_given_up(world):
     assert await world["count"](Document) == 0
 
 
-pytestmark = pytest.mark.integration
-
-
 async def test_the_job_cuts_chunks_even_when_extraction_fails_and_updates_them_later(world):
     ctx, llm = world["ctx"], world["llm"]
     _, (first,) = await world["queue"](world["record"]("fees.md"))
@@ -171,3 +196,28 @@ async def test_the_job_cuts_chunks_even_when_extraction_fails_and_updates_them_l
         chunk = await session.scalar(select(Chunk))
     assert chunk.metadata_["kind"] == "circular" and chunk.page_no == 1
     assert await world["count"](Chunk) == chunks
+
+
+async def test_the_job_embeds_new_chunks_once_and_retries_when_the_provider_is_busy(world):
+    ctx, llm = world["ctx"], world["llm"]
+    ctx["embedder"] = FakeEmbedder()
+    _, (first,) = await world["queue"](world["record"]("fees.md"))
+    llm.script = [GOOD]
+    assert await ingest_document(ctx, first) == "done"
+    vectors = await world["count"](EmbeddingCache)
+    assert vectors == await world["count"](Chunk) >= 1
+
+    _, (again,) = await world["queue"](world["record"]("fees.md"))
+    assert await ingest_document(ctx, again) == "skipped"
+    assert ctx["embedder"].calls == 1
+    assert await world["count"](EmbeddingCache) == vectors
+
+    class Busy(FakeEmbedder):
+        async def embed(self, texts, *, query=False):
+            raise EmbeddingError("HTTP 429: quota", 429)
+
+    ctx["embedder"] = Busy(model="another-model")
+    _, (third,) = await world["queue"](world["record"]("fees.md"))
+    with pytest.raises(Retry):
+        await ingest_document(ctx, third)
+    assert (await world["item"](third)).status == "queued"

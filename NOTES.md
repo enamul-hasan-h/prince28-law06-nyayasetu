@@ -1075,3 +1075,30 @@ Spot checks (5 per strategy, seed 11). Could each chunk answer a question on its
 - I chose the **structure** strategy because its 162-token SOP chunk is self-contained, while the fixed samples repeatedly split sentences and sections. Structure produced 2,362 chunks, with a median of 186 tokens; 242 exceeded the 400-token limit, mainly because complete tables were retained.
 - Chunk size: **400 tokens**, because it is a practical target while allowing meaningful sections to remain together.
 - One thing that went wrong today, and how I fixed it: Windows console encoding caused a Unicode error when printing the rupee symbol. Setting `$env:PYTHONIOENCODING="utf-8"` fixed the output.
+
+### Day 12 – Step 4: Corpus Embedding
+
+- First run (local:BAAI/bge-small-en-v1.5): `embedded=2325 tokens=509446 requests=146 seconds=1223 new_vectors_mb=3.6`
+- Second run (cache verification): `embedded=0 tokens=0 requests=0 seconds=2 new_vectors_mb=0.0`
+
+## D12 · Embedding models compared
+
+<!-- embeddings:start -->
+| Model @ size | Hit@5 | MRR | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |
+|---|---|---|---|---|---|---|---|
+| local:BAAI/bge-small-en-v1.5 @ 384 | 0% | 0.00 | 2,362 | 3.6 | 13 | 0.77 | 0.74 |
+
+Rank of the first right chunk for every question (- = not in the top 20):
+
+| # | Question | local:BAAI/bge-small-en-v1.5 @ 384 |
+|---|---|---|
+| 1 | Who is entitled to free legal services under Section 12? | - |
+| 2 | What is a Lok Adalat and what cases can it settle? | - |
+| 3 | What NALSA schemes exist for unorganised workers? | - |
+| 4 | A farm labourer's widow in Villupuram has a land dispute with relative | - |
+| 5 | Compare a permanent Lok Adalat and a regular Lok Adalat. | - |
+| 6 | My contractor has not paid me for three months. I work as a daily-wage | - |
+| 7 | A woman in my village is facing domestic violence. Can she get a free  | - |
+| 8 | My neighbour has been arrested and his family cannot afford a lawyer.  | - |
+| 9 | An SC farmer is facing a land dispute with relatives. Can he apply for | - |
+<!-- embeddings:end -->

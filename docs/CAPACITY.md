@@ -108,3 +108,29 @@ The corpus has reached 97.15% of the 2,000-page target. Another 57 verified page
 The source inventory must continue to report licence status accurately. OCR, derived-storage, and production processing benchmarks remain to be completed.
 
 The 2,000-page target must only be marked complete when a regenerated dataset report confirms at least 2,000 eligible, readable pages.
+
+## 9. Day 6 and Day 12 capacity comparison
+
+| Capacity metric | Day 6: PDF corpus | Day 12: Embedding vectors |
+|---|---:|---:|
+| Current measured storage | 187.04 MB | 7.3 MB |
+| Projected storage at 2,000 pages | 192.53 MB | 10.5 MB |
+| Additional index allowance | Not measured | Approximately 10.5 MB |
+
+These figures measure different components: original PDF files versus embedding vectors. The vector estimate uses 768 dimensions. The index allowance is an estimate, not a measured value. Other derived storage is excluded.
+## Vectors (Day 12)
+
+<!-- vectors:start -->
+Measured today: 2,362 chunks from 1,376 pages = 1.7 chunks per page, 509,990 tokens.
+
+| | Today | Full target (2,000 pages) |
+|---|---|---|
+| Chunks | 2,362 | 3,433 |
+| Vectors at 768 numbers | 7.3 MB | 10.5 MB |
+| The same at 3072 numbers | 29.0 MB | 42.2 MB |
+| The same at 256 numbers | 2.4 MB | 3.5 MB |
+| Embedding everything once, list price | Rs 7.27 | Rs 10.56 |
+
+Rule: memory = chunks x numbers per vector x 4 bytes. Allow the same again for the index.
+For 1,000,000 chunks at 768 numbers: 3.1 GB of vectors.
+<!-- vectors:end -->

@@ -1,7 +1,8 @@
-"""One job = one document: get the file, parse it, extract its record, store everything.
+"""One job = one document: get the file, parse it, extract its record, chunk it, embed it.
 
-A job can run twice (the worker died, or a retry). That is safe, because every step first
-checks what is already in the database: a document is identified by its content hash.
+A job can run twice (the worker died, or a retry). That is safe, because every
+step first checks what is already in the database: a document is identified
+by its content hash.
 """
 
 import asyncio
@@ -20,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from nyayasetu.db.chunks import ChunkRepository
 from nyayasetu.db.models import Document, IngestItem
 from nyayasetu.ingest.chunk import chunk_pages
+from nyayasetu.ingest.embed import EmbeddingError, embed_chunks
 from nyayasetu.ingest.fetch import RETRYABLE, HostGate, Robots, Source, fetch_one
 from nyayasetu.ingest.parse import ParseError, parse_file
 from nyayasetu.ingest.store import store_failure, store_parsed
@@ -104,7 +106,10 @@ async def get_file(
     if result["status"] == "downloaded":
         return folder / result["path"]
     problem = f"download {result['status']}: {result.get('error', '')}"
-    if result["status"] == "blocked" or result.get("http_status") not in {None, *RETRYABLE}:
+    if result["status"] == "blocked" or result.get("http_status") not in {
+        None,
+        *RETRYABLE,
+    }:
         raise Permanent(problem)
     raise RuntimeError(problem)
 
@@ -122,32 +127,29 @@ async def process(ctx: dict, session: AsyncSession, item: IngestItem) -> tuple[s
             try:
                 parsed = await asyncio.to_thread(parse_file, path)
             except ParseError as error:
-                await store_failure(
-                    session,
-                    Path(record["path"]),
-                    error,
-                    source_url=record.get("url"),
-                )
+                await store_failure(session, path, error, source_url=record.get("url"))
                 raise Permanent(f"parse: {error.reason}") from error
             await store_parsed(
-                session,
-                Path(record["path"]),
-                parsed,
-                source_url=record.get("url"),
-                licence=record.get("licence"),
+                session, path, parsed, source_url=record.get("url"), licence=record.get("licence")
             )
             document = await session.scalar(select(Document).where(Document.external_id == doc_id))
             status = "done"
+
     pages = int(document.metadata_.get("pages", 0))
     task = ctx.get("extract")
     note = document.metadata_.get("extract") or {}
-    problem = ""
-    chunks = ChunkRepository(session)
+    chunks, problem = ChunkRepository(session), ""
+
     if task and (note.get("prompt") != task["version"] or "error" in note):
         await ctx["pace"].wait()
         text = await document_text(session, document, task["chars"])
         result = await extract(
-            ctx["gateway"], task["schema"], task["prompt"], task["version"], document.title, text
+            ctx["gateway"],
+            task["schema"],
+            task["prompt"],
+            task["version"],
+            document.title,
+            text,
         )
         await save(session, document, result, task["version"])
         if result.record is None:
@@ -167,6 +169,23 @@ async def process(ctx: dict, session: AsyncSession, item: IngestItem) -> tuple[s
         await chunks.replace(document, settings.chunk_strategy, pieces)
         status = "done"
 
+    embedder = ctx.get("embedder")
+    if embedder:
+        try:
+            made = await embed_chunks(
+                session,
+                embedder,
+                settings.chunk_strategy,
+                batch=settings.embed_batch,
+                pace=ctx.get("embed_pace"),
+                document_id=document.id,
+            )
+        except EmbeddingError as error:
+            if error.status in (400, 401, 403, 404):
+                raise Permanent(f"embed: {error}") from error
+            raise
+        status = "done" if made["embedded"] else status
+
     if problem:
         raise Permanent(problem)
     return status, pages
@@ -184,9 +203,11 @@ async def ingest_document(ctx: dict, item_id: int) -> str:
             item.error = f"gave up: started {item.attempts} times and never finished"
             await session.commit()
             return "failed"
+
         item.status, item.attempts = "running", item.attempts + 1
         attempt = item.attempts
         await session.commit()
+
         try:
             item.status, item.pages = await process(ctx, session, item)
             item.error = ""
@@ -197,12 +218,19 @@ async def ingest_document(ctx: dict, item_id: int) -> str:
             await session.rollback()
             reason = f"{type(error).__name__}: {error}"[:500]
             if attempt >= max_tries:
-                item.status, item.error = "failed", f"gave up after {attempt} tries: {reason}"
+                item.status, item.error = (
+                    "failed",
+                    f"gave up after {attempt} tries: {reason}",
+                )
             else:
-                item.status, item.error = "queued", f"try {attempt} failed: {reason}"
+                item.status, item.error = (
+                    "queued",
+                    f"try {attempt} failed: {reason}",
+                )
                 await session.commit()
                 logger.warning("item %s will be retried: %s", item_id, reason)
                 raise Retry(defer=attempt * 30) from error
+
         await session.commit()
         logger.info("item %s %s", item_id, item.status)
         return item.status
