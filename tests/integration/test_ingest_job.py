@@ -22,6 +22,8 @@ from nyayasetu.ingest.embed import EmbeddingError, FakeEmbedder
 from nyayasetu.llm.gateway import FakeLLM, LLMError, LLMGateway
 from nyayasetu.workers.ingest import Pace, ingest_document
 
+pytestmark = pytest.mark.integration
+
 GOOD = '{"kind": "circular", "topics": ["fees"]}'
 
 

@@ -10,6 +10,8 @@ from nyayasetu.db.session import make_engine, make_sessionmaker
 from nyayasetu.ingest.chunk import Piece
 from nyayasetu.ingest.embed import FakeEmbedder, cache_counts, embed_chunks
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 async def session(database_url):
