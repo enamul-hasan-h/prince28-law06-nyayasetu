@@ -40,6 +40,15 @@ def run_db_test(database_url, operation):
 
 def test_extract_metadata_is_stored(test_database_url):
     async def operation(session):
+        existing = list(
+            await session.scalars(select(Document).where(Document.doc_type != "record"))
+        )
+        original_metadata = {other.id: dict(other.metadata_ or {}) for other in existing}
+        for other in existing:
+            metadata = dict(other.metadata_ or {})
+            metadata["extract"] = {"prompt": "extract_v1"}
+            other.metadata_ = metadata
+
         external_id = "extract-integration-test"
         document = Document(
             external_id=external_id,
@@ -103,6 +112,8 @@ def test_extract_metadata_is_stored(test_database_url):
 
         finally:
             await session.execute(delete(Document).where(Document.id == document.id))
+            for other in existing:
+                other.metadata_ = original_metadata[other.id]
             await session.commit()
 
     run_db_test(test_database_url, operation)

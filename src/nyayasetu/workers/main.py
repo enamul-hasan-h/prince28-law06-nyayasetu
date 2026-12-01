@@ -1,8 +1,4 @@
-"""The worker process:  uv run arq nyayasetu.workers.main.WorkerSettings
-
-It runs the same code as the API, with the same settings and the same database. The only
-difference is where its work comes from: Redis instead of HTTP.
-"""
+"""The worker process: uv run arq nyayasetu.workers.main.WorkerSettings."""
 
 import asyncio
 import logging
@@ -13,6 +9,7 @@ from nyayasetu.config import Settings, get_settings
 from nyayasetu.db.ingest_jobs import IngestRepository
 from nyayasetu.db.llm_calls import make_recorder
 from nyayasetu.db.session import make_engine, make_sessionmaker
+from nyayasetu.ingest.embed import TokenPace, build_embedder
 from nyayasetu.ingest.fetch import make_client
 from nyayasetu.llm.doc_meta import DocMeta
 from nyayasetu.llm.gateway import build_gateway
@@ -30,11 +27,17 @@ async def startup(ctx: dict) -> None:
         setup_logging(settings.log_level)
         logging.getLogger("arq").handlers.clear()
     logging.getLogger("httpx").setLevel(logging.WARNING)
+
     engine = make_engine(settings)
     ctx["engine"], ctx["sessionmaker"] = engine, make_sessionmaker(engine)
     ctx["gateway"] = build_gateway(settings, make_recorder(ctx["sessionmaker"]))
     ctx["http"] = make_client(2)
     ctx["pace"] = Pace(settings.ingest_rpm)
+    ctx["embedder"] = build_embedder(settings)
+    ctx["embed_pace"] = TokenPace(settings.embed_tpm)
+    if ctx["embedder"] is None:
+        logger.warning("no embedding key: documents are chunked, not embedded")
+
     ctx["extract"] = None
     if ctx["gateway"].providers:
         try:
@@ -49,6 +52,7 @@ async def startup(ctx: dict) -> None:
                 "version": version,
                 "chars": 6000,
             }
+
     async with ctx["sessionmaker"]() as session:
         lost = await Queue(ctx["redis"]).put(await IngestRepository(session).open_item_ids())
     logger.info("worker ready, %s unfinished item(s) put back in the queue", lost)
@@ -56,6 +60,8 @@ async def startup(ctx: dict) -> None:
 
 async def shutdown(ctx: dict) -> None:
     await ctx["http"].aclose()
+    if hasattr(ctx.get("embedder"), "aclose"):
+        await ctx["embedder"].aclose()
     await ctx["engine"].dispose()
 
 
@@ -75,6 +81,7 @@ def worker_options(settings: Settings, *, embedded: bool = False) -> dict:
 
 
 async def run_embedded(settings: Settings) -> None:
+    """A worker inside the API process, for hosts that offer no free worker service."""
     worker = Worker(**worker_options(settings, embedded=True), handle_signals=False)
     try:
         await worker.async_run()
