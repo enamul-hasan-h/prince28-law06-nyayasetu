@@ -1086,19 +1086,20 @@ Spot checks (5 per strategy, seed 11). Could each chunk answer a question on its
 <!-- embeddings:start -->
 | Model @ size | Hit@5 | MRR | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |
 |---|---|---|---|---|---|---|---|
-| local:BAAI/bge-small-en-v1.5 @ 384 | 0% | 0.00 | 2,362 | 3.6 | 13 | 0.77 | 0.74 |
+| local:BAAI/bge-small-en-v1.5 @ 384 | 89% | 0.75 | 2,362 | 3.6 | 16 | 0.77 | 0.74 |
+| local:sentence-transformers/all-MiniLM-L6-v2 @ 384 | 78% | 0.63 | 2,362 | 3.6 | 7 | 0.65 | 0.57 |
 
 Rank of the first right chunk for every question (- = not in the top 20):
 
-| # | Question | local:BAAI/bge-small-en-v1.5 @ 384 |
-|---|---|---|
-| 1 | Who is entitled to free legal services under Section 12? | - |
-| 2 | What is a Lok Adalat and what cases can it settle? | - |
-| 3 | What NALSA schemes exist for unorganised workers? | - |
-| 4 | A farm labourer's widow in Villupuram has a land dispute with relative | - |
-| 5 | Compare a permanent Lok Adalat and a regular Lok Adalat. | - |
-| 6 | My contractor has not paid me for three months. I work as a daily-wage | - |
-| 7 | A woman in my village is facing domestic violence. Can she get a free  | - |
-| 8 | My neighbour has been arrested and his family cannot afford a lawyer.  | - |
-| 9 | An SC farmer is facing a land dispute with relatives. Can he apply for | - |
+| # | Question | local:BAAI/bge-small-en-v1.5 @ 384 | local:sentence-transformers/all-MiniLM-L6-v2 @ 384 |
+|---|---|---|---|
+| 1 | Who is entitled to free legal services under Section 12? | 4 | 2 |
+| 2 | What is a Lok Adalat and what cases can it settle? | - | - |
+| 3 | What NALSA schemes exist for unorganised workers? | 1 | 1 |
+| 4 | A farm labourer's widow in Villupuram has a land dispute with relative | 1 | 1 |
+| 5 | Compare a permanent Lok Adalat and a regular Lok Adalat. | 1 | 6 |
+| 6 | My contractor has not paid me for three months. I work as a daily-wage | 2 | 1 |
+| 7 | A woman in my village is facing domestic violence. Can she get a free  | 1 | 2 |
+| 8 | My neighbour has been arrested and his family cannot afford a lawyer.  | 1 | 1 |
+| 9 | An SC farmer is facing a land dispute with relatives. Can he apply for | 1 | 2 |
 <!-- embeddings:end -->

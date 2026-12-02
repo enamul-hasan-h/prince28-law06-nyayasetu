@@ -1,10 +1,10 @@
-{"q":"Who is entitled to free legal services under Section 12?","expect":[{"doc":"Legal Services Authorities Act","page":9},{"doc":"NALSA FAQ"}]}
-{"q":"What is a Lok Adalat and what cases can it settle?","expect":[{"doc":"Legal Services Authorities Act"},{"doc":"NALSA Lok Adalats"}]}
-{"q":"What NALSA schemes exist for unorganised workers?","expect":[{"doc":"Workers in the Unorganized Sector Scheme, 2015"},{"doc":"NALSA FAQ"}]}
-{"q":"A farm labourer's widow in Villupuram has a land dispute with relatives and earns very little. Does she qualify for free legal aid, where does she apply, and could a Lok Adalat help?","expect":[{"doc":"Legal Services Authorities Act","page":9},{"doc":"NALSA FAQ"},{"doc":"NALSA Lok Adalats"}]}
-{"q":"Compare a permanent Lok Adalat and a regular Lok Adalat.","expect":[{"doc":"Legal Services Authorities Act"},{"doc":"NALSA FAQ"}]}
+{"q":"Who is entitled to free legal services under Section 12?","expect":[{"doc":"Legal Services Authorities Act","page":9},{"doc":"FAQs"}]}
+{"q":"What is a Lok Adalat and what cases can it settle?","expect":[{"doc":"Legal Services Authorities Act"}]}
+{"q":"What NALSA schemes exist for unorganised workers?","expect":[{"doc":"COMPENDIUM OF SCHEMES"},{"doc":"FAQs"}]}
+{"q":"A farm labourer\u0027s widow in Villupuram has a land dispute with relatives and earns very little. Does she qualify for free legal aid, where does she apply, and could a Lok Adalat help?","expect":[{"doc":"Legal Services Authorities Act","page":9},{"doc":"FAQs"}]}
+{"q":"Compare a permanent Lok Adalat and a regular Lok Adalat.","expect":[{"doc":"Legal Services Authorities Act"},{"doc":"FAQs"}]}
 {"q":"When is the next Lok Adalat in Villupuram?","expect":[]}
-{"q":"My contractor has not paid me for three months. I work as a daily-wage agricultural labourer. What legal help can I get under NALSA's unorganised workers scheme?","expect":[{"doc":"Workers in the Unorganized Sector Scheme, 2015"},{"doc":"NALSA FAQ"}]}
-{"q":"A woman in my village is facing domestic violence. Can she get a free lawyer and compensation?","expect":[{"doc":"NALSA FAQ"},{"doc":"Compensation Scheme for Women Victims"}]}
-{"q":"My neighbour has been arrested and his family cannot afford a lawyer. Can he get free legal assistance?","expect":[{"doc":"Legal Services Authorities Act","page":9},{"doc":"NALSA FAQ"}]}
-{"q":"An SC farmer is facing a land dispute with relatives. Can he apply for free legal aid, and can the dispute be settled through Lok Adalat?","expect":[{"doc":"Legal Services Authorities Act","page":9},{"doc":"NALSA FAQ"},{"doc":"NALSA Lok Adalats"}]}
+{"q":"My contractor has not paid me for three months. I work as a daily-wage agricultural labourer. What legal help can I get under NALSA\u0027s unorganised workers scheme?","expect":[{"doc":"COMPENDIUM OF SCHEMES"},{"doc":"FAQs"}]}
+{"q":"A woman in my village is facing domestic violence. Can she get a free lawyer and compensation?","expect":[{"doc":"FAQs"},{"doc":"202504081255775595"}]}
+{"q":"My neighbour has been arrested and his family cannot afford a lawyer. Can he get free legal assistance?","expect":[{"doc":"Legal Services Authorities Act","page":9},{"doc":"FAQs"}]}
+{"q":"An SC farmer is facing a land dispute with relatives. Can he apply for free legal aid, and can the dispute be settled through Lok Adalat?","expect":[{"doc":"Legal Services Authorities Act","page":9},{"doc":"FAQs"}]}
