@@ -1103,3 +1103,60 @@ Rank of the first right chunk for every question (- = not in the top 20):
 | 8 | My neighbour has been arrested and his family cannot afford a lawyer.  | 1 | 1 |
 | 9 | An SC farmer is facing a land dispute with relatives. Can he apply for | 1 | 2 |
 <!-- embeddings:end -->
+
+## D13 — Vector Search Verification
+
+### Step 4: Ask Your Corpus
+
+- Answerable query — Section 12 entitlement: top score **0.7872**.
+- Unanswerable query — next Lok Adalat in Villupuram: top score **0.6963**.
+- Score difference: **0.0909**.
+- Basic top-5 search: passed; relevant Section 12 result retrieved.
+- Filtered search: passed; matching and no-match filters verified.
+- Invalid filter name: HTTP 400 verified.
+- Note: These scores are an initial comparison, not a validated refusal threshold.
+
+**Status:** Step 4 verification completed.
+
+## D13 — Vector Search Verification
+
+### Step 4: Ask Your Corpus
+
+- Answerable query — Section 12 entitlement: top score **0.7872**.
+- Unanswerable query — next Lok Adalat in Villupuram: top score **0.6963**.
+- Score difference: **0.0909**.
+- Basic top-5 search: passed; relevant Section 12 result retrieved.
+- Filtered search: passed; matching and no-match filters verified.
+- Invalid filter name: HTTP 400 verified.
+- Note: These scores are an initial comparison, not a validated refusal threshold.
+
+**Status:** Step 4 verification completed.
+
+## D13 · The index: recall against speed
+
+<!-- index:start -->
+2,362 vectors, 50 queries, k = 10.
+
+| Search | recall@10 | p95 ms | median ms |
+|---|---|---|---|
+| Exact (no index) | 100% | 98.2 | 52.4 |
+| HNSW, ef_search = 10 | 100% | 89.7 | 47.3 |
+| HNSW, ef_search = 40 | 100% | 44.8 | 42.4 |
+| HNSW, ef_search = 100 | 100% | 58.6 | 51.1 |
+
+EXPLAIN ANALYZE (ef_search = 10):
+
+```
+Limit  (cost=223.36..281.25 rows=10 width=12) (actual time=0.147..0.191 rows=10.00 loops=1)
+  Buffers: shared hit=186
+  ->  Index Scan using ix_chunks_embedding_hnsw on chunks  (cost=223.36..8715.51 rows=1467 width=12) (actual time=0.145..0.189 rows=10.00 loops=1)
+        Order By: (embedding <=> '[...]'::vector)
+        Filter: ((embedding IS NOT NULL) AND ((strategy)::text = 'structure'::text))
+        Index Searches: 1
+        Buffers: shared hit=186
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.109 ms
+Execution Time: 0.234 ms
+```
+<!-- index:end -->

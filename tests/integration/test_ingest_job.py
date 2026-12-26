@@ -46,7 +46,6 @@ async def world(database_url, tmp_path):
         for table in (Document, ParseFailure, IngestJob, EmbeddingCache):
             await session.execute(table.__table__.delete())
         await session.commit()
-
     (tmp_path / "fees.md").write_text("# Fee rules\n\nFees change in 2024.", encoding="utf-8")
     (tmp_path / "broken.pdf").write_bytes(b"this is not a pdf")
 
@@ -57,7 +56,7 @@ async def world(database_url, tmp_path):
             "licence": "CC BY 4.0",
             "via": "http",
             "path": str(tmp_path / name),
-            "sha256": "0" * 64,
+            "sha256": "0" * 64,  # the job computes the real one from the file
             "status": "downloaded",
         }
         return base | changes
@@ -66,15 +65,10 @@ async def world(database_url, tmp_path):
     ctx = {
         "settings": settings,
         "sessionmaker": sessionmaker,
-        "http": None,
+        "http": None,  # every file is on disk: nothing is downloaded in these tests
         "pace": Pace(6000, sleep=no_sleep),
         "gateway": LLMGateway([llm], sleep=no_sleep),
-        "extract": {
-            "schema": Notice,
-            "prompt": "Fill.",
-            "version": "extract_v1",
-            "chars": 2000,
-        },
+        "extract": {"schema": Notice, "prompt": "Fill.", "version": "extract_v1", "chars": 2000},
     }
 
     async def queue(*records: dict) -> tuple[str, list[int]]:
@@ -89,14 +83,7 @@ async def world(database_url, tmp_path):
         async with sessionmaker() as session:
             return await session.scalar(select(func.count()).select_from(table))
 
-    yield {
-        "ctx": ctx,
-        "llm": llm,
-        "record": record,
-        "queue": queue,
-        "item": item,
-        "count": count,
-    }
+    yield {"ctx": ctx, "llm": llm, "record": record, "queue": queue, "item": item, "count": count}
     await engine.dispose()
 
 
@@ -107,19 +94,17 @@ async def test_a_document_is_ingested_once_however_often_its_job_runs(world):
     assert await ingest_document(ctx, first) == "done"
     done = await world["item"](first)
     assert (done.status, done.attempts, done.pages, done.error) == ("done", 1, 1, "")
-    assert await ingest_document(ctx, first) == "ignored"
+    assert await ingest_document(ctx, first) == "ignored"  # the same job, delivered twice
 
-    _, (again,) = await world["queue"](world["record"]("fees.md"))
+    _, (again,) = await world["queue"](world["record"]("fees.md"))  # queued a second time
     assert await ingest_document(ctx, again) == "skipped"
-    assert await world["count"](Document) == 1 and llm.calls == 1
+    assert await world["count"](Document) == 1 and llm.calls == 1  # no copy, no second bill
 
     async with ctx["sessionmaker"]() as session:
         document = await session.scalar(select(Document))
         progress = await IngestRepository(session).progress(job_id)
-    assert document.metadata_["kind"] == "circular"
-    assert document.title == "Fee rules"
-    assert progress["status"] == "finished"
-    assert progress["counts"]["done"] == 1
+    assert document.metadata_["kind"] == "circular" and document.title == "Fee rules"
+    assert progress["status"] == "finished" and progress["counts"]["done"] == 1
     assert progress["pages"] == 1 and progress["dead_letter"] == []
 
 
@@ -131,16 +116,13 @@ async def test_a_poison_message_goes_to_the_dead_letter_list_without_retries(wor
     assert await ingest_document(ctx, missing) == "failed"
     assert (await world["item"](broken)).error.startswith("parse: ")
     assert "by hand" in (await world["item"](missing)).error
-    assert await world["count"](ParseFailure) == 1
-    assert await world["count"](Document) == 0
-
+    assert await world["count"](ParseFailure) == 1 and await world["count"](Document) == 0
     async with ctx["sessionmaker"]() as session:
         repo = IngestRepository(session)
         progress = await repo.progress(job_id)
-        assert progress["status"] == "finished"
-        assert progress["counts"]["failed"] == 2
+        assert progress["status"] == "finished" and progress["counts"]["failed"] == 2
         assert {entry["attempts"] for entry in progress["dead_letter"]} == {1}
-        assert len(await repo.known_ids()) == 1
+        assert len(await repo.known_ids()) == 1  # the unreadable file will not be queued again
         assert len(await repo.failed_records()) == 2
 
 
@@ -148,21 +130,20 @@ async def test_a_temporary_failure_is_retried_and_only_then_given_up(world):
     ctx, llm = world["ctx"], world["llm"]
     _, (item_id,) = await world["queue"](world["record"]("fees.md"))
     llm.script = [LLMError("HTTP 429: slow down", retryable=False)] * 3
-    with pytest.raises(Retry):
+    with pytest.raises(Retry):  # arq will run the job again later
         await ingest_document(ctx, item_id)
     waiting = await world["item"](item_id)
-    assert (waiting.status, waiting.attempts) == ("queued", 1)
-    assert "429" in waiting.error
-    assert await world["count"](Document) == 1
-
+    assert (waiting.status, waiting.attempts) == ("queued", 1) and "429" in waiting.error
+    assert await world["count"](Document) == 1  # the parsing is kept: only the model is missing
     async with ctx["sessionmaker"]() as session:
         assert await IngestRepository(session).open_item_ids() == [item_id]
 
     with pytest.raises(Retry):
         await ingest_document(ctx, item_id)
-    assert await ingest_document(ctx, item_id) == "failed"
+    assert await ingest_document(ctx, item_id) == "failed"  # the third and last try
     assert "gave up after 3 tries" in (await world["item"](item_id)).error
 
+    # Later the model is back. (A new gateway stands in for the circuit breaker's cooldown.)
     _, (later,) = await world["queue"](world["record"]("fees.md"))
     llm.script = [GOOD]
     ctx["gateway"] = LLMGateway([llm], sleep=no_sleep)
@@ -173,26 +154,26 @@ async def test_a_temporary_failure_is_retried_and_only_then_given_up(world):
 async def test_a_document_that_keeps_killing_the_worker_is_given_up(world):
     ctx = world["ctx"]
     _, (item_id,) = await world["queue"](world["record"]("fees.md"))
-    async with ctx["sessionmaker"]() as session:
+    async with ctx["sessionmaker"]() as session:  # as if three workers started it and died
         item = await session.get(IngestItem, item_id)
         item.status, item.attempts = "running", 3
         await session.commit()
     assert await ingest_document(ctx, item_id) == "failed"
     assert "never finished" in (await world["item"](item_id)).error
-    assert await world["count"](Document) == 0
+    assert await world["count"](Document) == 0  # it was not touched a fourth time
 
 
 async def test_the_job_cuts_chunks_even_when_extraction_fails_and_updates_them_later(world):
     ctx, llm = world["ctx"], world["llm"]
     _, (first,) = await world["queue"](world["record"]("fees.md"))
-    llm.script = ["not json"] * 3
+    llm.script = ["not json"] * 3  # the model never produces a valid record
     assert await ingest_document(ctx, first) == "failed"
     assert (await world["item"](first)).error.startswith("extract: ")
     chunks = await world["count"](Chunk)
-    assert chunks >= 1
+    assert chunks >= 1  # no record, but the text can still be searched
 
     _, (again,) = await world["queue"](world["record"]("fees.md"))
-    llm.script = [GOOD]
+    llm.script = [GOOD]  # a later run succeeds: the chunks copy the new record, none is added
     assert await ingest_document(ctx, again) == "done"
     async with ctx["sessionmaker"]() as session:
         chunk = await session.scalar(select(Chunk))
@@ -200,19 +181,21 @@ async def test_the_job_cuts_chunks_even_when_extraction_fails_and_updates_them_l
     assert await world["count"](Chunk) == chunks
 
 
-async def test_the_job_embeds_new_chunks_once_and_retries_when_the_provider_is_busy(world):
+async def test_the_job_embeds_and_indexes_once_and_retries_when_the_provider_is_busy(world):
     ctx, llm = world["ctx"], world["llm"]
-    ctx["embedder"] = FakeEmbedder()
+    ctx["embedder"] = FakeEmbedder(dims=768)  # the size of the chunks.embedding column
     _, (first,) = await world["queue"](world["record"]("fees.md"))
     llm.script = [GOOD]
     assert await ingest_document(ctx, first) == "done"
     vectors = await world["count"](EmbeddingCache)
     assert vectors == await world["count"](Chunk) >= 1
+    async with ctx["sessionmaker"]() as session:
+        indexed = select(func.count()).select_from(Chunk).where(Chunk.embedding.is_not(None))
+        assert await session.scalar(indexed) == vectors  # searchable as soon as the job ends
 
     _, (again,) = await world["queue"](world["record"]("fees.md"))
-    assert await ingest_document(ctx, again) == "skipped"
-    assert ctx["embedder"].calls == 1
-    assert await world["count"](EmbeddingCache) == vectors
+    assert await ingest_document(ctx, again) == "skipped"  # nothing new: no call, no vector
+    assert ctx["embedder"].calls == 1 and await world["count"](EmbeddingCache) == vectors
 
     class Busy(FakeEmbedder):
         async def embed(self, texts, *, query=False):
@@ -220,6 +203,6 @@ async def test_the_job_embeds_new_chunks_once_and_retries_when_the_provider_is_b
 
     ctx["embedder"] = Busy(model="another-model")
     _, (third,) = await world["queue"](world["record"]("fees.md"))
-    with pytest.raises(Retry):
+    with pytest.raises(Retry):  # a full quota heals by itself: come back later
         await ingest_document(ctx, third)
     assert (await world["item"](third)).status == "queued"
