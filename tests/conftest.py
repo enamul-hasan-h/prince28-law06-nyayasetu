@@ -200,6 +200,7 @@ def client(settings, db_state, llm, queue, ingest_repo, retriever):
 @pytest.fixture
 def database_url():
     import os
+
     from nyayasetu.db.url import to_asyncpg_url
 
     raw_url = os.getenv("TEST_DATABASE_URL")
