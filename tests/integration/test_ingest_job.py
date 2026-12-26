@@ -208,6 +208,9 @@ async def test_the_job_embeds_new_chunks_once_and_retries_when_the_provider_is_b
     assert await ingest_document(ctx, first) == "done"
     vectors = await world["count"](EmbeddingCache)
     assert vectors == await world["count"](Chunk) >= 1
+    async with ctx["sessionmaker"]() as session:
+        indexed = select(func.count()).select_from(Chunk).where(Chunk.embedding.is_not(None))
+        assert await session.scalar(indexed) == vectors  # searchable as soon as the job ends
 
     _, (again,) = await world["queue"](world["record"]("fees.md"))
     assert await ingest_document(ctx, again) == "skipped"

@@ -26,6 +26,7 @@ from nyayasetu.ingest.fetch import RETRYABLE, HostGate, Robots, Source, fetch_on
 from nyayasetu.ingest.parse import ParseError, parse_file
 from nyayasetu.ingest.store import store_failure, store_parsed
 from nyayasetu.llm.extract import document_text, extract, save
+from nyayasetu.retrieval.vector import index_embeddings
 
 logger = logging.getLogger("nyayasetu.worker")
 GITHUB_BLOB = re.compile(r"^https://github\.com/([^/]+/[^/]+)/blob/[^/]+/(.+)$")
@@ -184,7 +185,10 @@ async def process(ctx: dict, session: AsyncSession, item: IngestItem) -> tuple[s
             if error.status in (400, 401, 403, 404):
                 raise Permanent(f"embed: {error}") from error
             raise
-        status = "done" if made["embedded"] else status
+        indexed = await index_embeddings(
+            session, embedder.model, embedder.dims, settings.chunk_strategy, document.id
+        )
+        status = "done" if made["embedded"] or indexed else status
 
     if problem:
         raise Permanent(problem)

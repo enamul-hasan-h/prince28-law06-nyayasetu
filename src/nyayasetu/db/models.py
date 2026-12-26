@@ -3,6 +3,7 @@
 from datetime import date, datetime
 from typing import Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
@@ -167,6 +168,20 @@ class IngestItem(Base):
     job: Mapped[IngestJob] = relationship(back_populates="items")
 
 
+class EmbeddingCache(Base):
+    """Cached vectors keyed by text hash, model and dimensions."""
+
+    __tablename__ = "embedding_cache"
+
+    sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+    model: Mapped[str] = mapped_column(String(80), primary_key=True)
+    dims: Mapped[int] = mapped_column(primary_key=True)
+    vector: Mapped[list[float]] = mapped_column(ARRAY(REAL), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class Chunk(Base):
     """A piece of a document: the unit that is embedded, searched and cited."""
 
@@ -191,9 +206,17 @@ class Chunk(Base):
     tokens: Mapped[int]
     sha256: Mapped[str] = mapped_column(String(64), index=True)
     text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(768))
 
     __table_args__ = (
         UniqueConstraint("document_id", "strategy", "ordinal", name="uq_chunks_position"),
+        Index(
+            "ix_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
         Index(
             "ix_chunks_metadata_gin",
             "metadata",
@@ -201,15 +224,3 @@ class Chunk(Base):
             postgresql_ops={"metadata": "jsonb_path_ops"},
         ),
     )
-
-
-class EmbeddingCache(Base):
-    """A vector we already computed: one row per (text, model, size). Never paid for twice."""
-
-    __tablename__ = "embedding_cache"
-
-    sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
-    model: Mapped[str] = mapped_column(String(80), primary_key=True)
-    dims: Mapped[int] = mapped_column(primary_key=True)
-    vector: Mapped[list[float]] = mapped_column(ARRAY(REAL))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
